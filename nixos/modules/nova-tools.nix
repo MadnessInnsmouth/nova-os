@@ -127,6 +127,26 @@ let
     '';
   };
   # Choose your apps: opens at the first sign-in after Setup (autostart below).
+  # Joining a Wi-Fi network, read by Linda (Settings, Network; Super+W is not taken by it).
+  nova-wifi = gtkApp {
+    pname = "nova-wifi";
+    src = ../apps/nova-wifi;
+    script = "nova_wifi.py";
+    path = [ pkgs.networkmanager ];
+    desktop = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Wi-Fi
+      GenericName=Connect to Wi-Fi
+      Comment=Find and join a Wi-Fi network
+      Exec=nova-wifi
+      Icon=network-wireless
+      Terminal=false
+      Categories=Network;Settings;
+      Keywords=wifi;wi-fi;wireless;network;internet;connect;hotspot;
+    '';
+  };
+
   nova-first-apps = gtkApp {
     pname = "nova-first-apps";
     src = ../apps/nova-first-apps;
@@ -169,7 +189,7 @@ in
     NoDisplay=true
     Exec=${nova-first-apps}/bin/nova-first-apps --first
   '';
-  environment.systemPackages = [ nova-audio nova-soundboard nova-soundpad nova-shortcuts nova-settings nova-first-apps nova-streamdeck pkgs.onboard pkgs.pavucontrol ];
+  environment.systemPackages = [ nova-audio nova-soundboard nova-soundpad nova-shortcuts nova-settings nova-first-apps nova-wifi nova-streamdeck pkgs.onboard pkgs.pavucontrol ];
 
   # Settings' Bluetooth button opens Blueman.
   services.blueman.enable = true;

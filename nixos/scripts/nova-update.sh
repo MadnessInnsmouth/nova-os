@@ -48,14 +48,38 @@ if [ "$new" = "$old" ]; then echo "Nova OS is up to date."; exit 0; fi
 if [ "$mode" = --check ]; then echo "A newer Nova OS is ready (${new:0:7})."; exit 0; fi
 
 echo "Updating Nova OS to ${new:0:7}. This can take a while; keep the computer on."
-rsync -a --delete "$FLAKE/" "$STATE/flake-before/"
-rsync -a --delete --exclude /apps.json --exclude /secrets/ --exclude /machine.nix "$tmp/src/nixos/" "$FLAKE/"
-if ${NOVA_REBUILD:-nixos-rebuild switch --flake "path:$FLAKE#nova"}; then
+# One rebuild at a time: the app download (nova-os-apps) takes the same lock. Two rebuilds at once
+# fought over /etc/nova-os and the system profile.
+exec 9>/run/nova-os-rebuild.lock
+if ! flock -n 9; then echo "Apps are being installed; the update waits for them to finish."; flock 9; fi
+rsync -a --checksum --delete "$FLAKE/" "$STATE/flake-before/"
+rsync -a --checksum --delete --exclude /apps.json --exclude /secrets/ --exclude /machine.nix "$tmp/src/nixos/" "$FLAKE/"
+# Build the new Nova OS and make it the one that starts next. Only this part can fail the update:
+# when it does, nothing on the computer has changed.
+rebuild() {
+  if [ -n "${NOVA_REBUILD:-}" ]; then
+    # shellcheck disable=SC2086  # the laptop test's stand-in command, words and all
+    $NOVA_REBUILD; return
+  fi
+  nixos-rebuild boot --flake "path:$FLAKE#nova"
+}
+if rebuild; then
   echo "$new" > "$STATE/update-commit"
-  echo "Nova OS is updated."
+  if [ "$mode" = --auto ] || [ -n "${NOVA_REBUILD:-}" ]; then
+    # The daily update never switches the running desktop under the owner (that restarted
+    # NetworkManager and the screen reader's keyboard service mid-session); it starts with the
+    # next restart, as Windows Update does.
+    echo "Nova OS is updated. The new version starts the next time the computer restarts."
+  else
+    # Asked for now: switch to it at once. A service that does not restart cleanly is no failed
+    # update: the new Nova OS is already built and is the one that starts next.
+    /nix/var/nix/profiles/system/bin/switch-to-configuration test ||
+      echo "Some parts of the new version start with the next restart."
+    echo "Nova OS is updated."
+  fi
 else
   # The running system is unchanged; put the settings back so app changes still build.
-  rsync -a --delete "$STATE/flake-before/" "$FLAKE/"
+  rsync -a --checksum --delete "$STATE/flake-before/" "$FLAKE/"
   echo "The update could not be installed. Nova OS is unchanged. Make an error report (Super+Shift+R)."
   exit 6
 fi

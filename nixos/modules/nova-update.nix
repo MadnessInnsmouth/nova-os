@@ -13,7 +13,7 @@ let
 
   nova-update = pkgs.writeShellApplication {
     name = "nova-update";
-    runtimeInputs = [ pkgs.git pkgs.openssh pkgs.coreutils pkgs.rsync pkgs.networkmanager
+    runtimeInputs = [ pkgs.git pkgs.openssh pkgs.coreutils pkgs.rsync pkgs.networkmanager pkgs.util-linux
                       config.system.build.nixos-rebuild config.nix.package ];
     text = builtins.readFile ../scripts/nova-update.sh;
     checkPhase = "";

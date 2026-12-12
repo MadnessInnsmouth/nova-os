@@ -99,9 +99,11 @@
     machine.fail("ls /mnt/nix/store | grep -q google-chrome")
     # Windows' partition is untouched.
     machine.succeed(f"blkid -s LABEL -o value {disk}2 | grep -qx OS")
-    # This computer's own EFI partition is pinned in machine.nix.
+    # This computer's own EFI partition is named in /var/lib/nova-os/esp-uuid, outside the system,
+    # so the system copied from the stick stays the same on every computer.
     esp_uuid = machine.succeed(f"blkid -s UUID -o value {disk}1").strip()
-    machine.succeed(f"grep -q 'by-uuid/{esp_uuid}' /mnt/etc/nova-os/machine.nix")
+    machine.succeed(f"grep -qix '{esp_uuid}' /mnt/var/lib/nova-os/esp-uuid")
+    machine.fail("test -e /mnt/etc/nova-os/machine.nix")
     machine.succeed("umount -R /mnt")
 
     # A new, empty disk: Setup erases it whole, makes an EFI partition and installs Nova OS.
@@ -121,7 +123,7 @@
     machine.succeed("ls /mnt/boot/efi/EFI/*/grubx64.efi", "test -s /mnt/boot/grub/grub.cfg")
     machine.succeed("grep -q '^kim:x:1000:100:Kim Test:/home/kim:' /mnt/etc/passwd")
     whole_uuid = machine.succeed(f"blkid -s UUID -o value {whole}1").strip()
-    machine.succeed(f"grep -q 'by-uuid/{whole_uuid}' /mnt/etc/nova-os/machine.nix")
+    machine.succeed(f"grep -qix '{whole_uuid}' /mnt/var/lib/nova-os/esp-uuid")
     machine.succeed("umount -R /mnt")
     # The first disk is untouched by the second install.
     machine.succeed(f"blkid -s LABEL -o value {disk}2 | grep -qx OS")

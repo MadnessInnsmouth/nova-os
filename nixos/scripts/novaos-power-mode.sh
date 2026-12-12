@@ -69,7 +69,7 @@ ac_mode() {
   done
   # Sound card always awake (no pop or delay before Linda speaks).
   write 0 "$SYS/module/snd_hda_intel/parameters/power_save"
-  write default "$SYS/module/pcie_aspm/parameters/policy"
+  # The PCIe link policy is not touched (see battery_mode).
   # Devices awake.
   for f in "$SYS"/bus/usb/devices/*/power/control; do write on "$f"; done
   for f in "$SYS"/bus/pci/devices/*/power/control; do write on "$f"; done
@@ -89,20 +89,31 @@ battery_mode() {
   # CPU: no turbo bursts, strongest power-saving energy preference.
   write 1 "$SYS/devices/system/cpu/intel_pstate/no_turbo"
   for f in "$SYS"/devices/system/cpu/cpufreq/policy*/energy_performance_preference; do write power "$f"; done
-  # Wi-Fi power saving.
-  for dev in $(ls "$SYS/class/net" 2>/dev/null); do
-    [ -d "$SYS/class/net/$dev/wireless" ] && act "wifi $dev power save on" iw dev "$dev" set power_save on
-  done
-  # Sound card sleeps after 10 s of silence; PCIe links save power.
+  # Wi-Fi power saving stays OFF on battery too. wifi.nix turns it off on purpose: the RTL8852BE
+  # (and other cards) drop the connection or stop answering with it on. This used to turn it back
+  # on every 10 minutes on battery, undoing that fix.
+  # Sound card sleeps after 10 s of silence.
   write 10 "$SYS/module/snd_hda_intel/parameters/power_save"
-  write powersave "$SYS/module/pcie_aspm/parameters/policy"
-  # USB devices sleep when idle, except keyboards and mice (interface class 03), so typing never lags.
+  # The PCIe link policy (ASPM) is left as the firmware set it. "powersave" here re-enabled the link
+  # power saving that wifi.nix turns off for the Wi-Fi card, and that the NVMe disk behind Intel VMD
+  # loses interrupts with.
+  # USB devices sleep when idle, except keyboards and mice (interface class 03), so typing never lags,
+  # and Bluetooth (class e0, the RTL8852BE's Bluetooth is on USB), which drops headphones otherwise.
   for dev in "$SYS"/bus/usb/devices/*; do
     [ -e "$dev/power/control" ] || continue
-    if grep -qs '^03$' "$dev"/*/bInterfaceClass; then write on "$dev/power/control"; else write auto "$dev/power/control"; fi
+    if grep -qsE '^(03|e0)$' "$dev"/*/bInterfaceClass "$dev/bDeviceClass"; then write on "$dev/power/control"
+    else write auto "$dev/power/control"; fi
   done
-  # PCI devices (Wi-Fi, NVMe, Thunderbolt, card reader) sleep when idle.
-  for f in "$SYS"/bus/pci/devices/*/power/control; do write auto "$f"; done
+  # PCI devices sleep when idle, except storage (class 01: the NVMe disk and the VMD controller it
+  # sits behind), network (class 02: Wi-Fi, Ethernet) and PCI bridges (06: the ports those hang
+  # off). Those stay awake: they are the ones that time out or vanish after runtime power saving.
+  for dev in "$SYS"/bus/pci/devices/*; do
+    [ -e "$dev/power/control" ] || continue
+    case "$(cat "$dev/class" 2>/dev/null)" in
+      0x01*|0x02*|0x06*) write on "$dev/power/control" ;;
+      *) write auto "$dev/power/control" ;;
+    esac
+  done
   # Fewer disk wake-ups.
   act "kernel writeback every 15 s" sysctl -q vm.dirty_writeback_centisecs=1500
   # No window shadows or fades: the GPU stays idle when nothing on screen moves.

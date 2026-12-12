@@ -67,7 +67,7 @@ def partitions():
     """Where Setup may put Nova OS, best choice first: partitions that are ext4, empty, or labelled
     NovaOS; then whole disks (everything on them erased), for a computer with no
     such partition, such as a new disk or one with only Windows. Never the stick Setup runs from."""
-    out = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,FSTYPE,LABEL,TYPE,PARTTYPE,MOUNTPOINTS,MODEL"],
+    out = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,FSTYPE,LABEL,TYPE,PARTTYPE,MOUNTPOINTS,MODEL,TRAN,RM,HOTPLUG"],
                          capture_output=True, text=True, check=True).stdout
     found = []
 
@@ -79,8 +79,13 @@ def partitions():
     disks = []
     windows = []
 
-    def walk(devices):
+    def walk(devices, usb=False):
         for d in devices:
+            if d.get("type") == "disk":
+                # A USB or removable drive (a backup disk, a memory stick) is offered last and said
+                # to be one, so a big external drive is never the choice made for the owner.
+                usb = (d.get("tran") == "usb") or d.get("rm") in (True, "1", 1) or d.get("hotplug") in (True, "1", 1)
+            d = dict(d, usb=usb)
             if d.get("type") == "disk" and d["size"] >= 30e9:
                 inside = list(tree(d))
                 stick = any((x.get("fstype") or "") == "iso9660" or (x.get("label") or "") == "NOVA_STICK"
@@ -100,11 +105,14 @@ def partitions():
                 elif fstype == "ntfs" and not mounted and d["size"] >= 30e9:
                     # Offered only as "Replace Windows", after the safe choices (BitLocker never).
                     windows.append(dict(d, windows=True))
-            walk(d.get("children") or [])
+            walk(d.get("children") or [], usb)
 
     walk(json.loads(out)["blockdevices"])
     found.sort(key=lambda d: (d.get("label") not in ("NovaOS",), -d["size"]))
-    return found + windows + disks
+    every = found + windows + disks
+    # The computer's own disks first; anything on a USB drive after all of them, so it is never
+    # the one chosen for the owner (the first entry is picked when the page opens).
+    return [d for d in every if not d["usb"]] + [d for d in every if d["usb"]]
 
 
 def catalogue():
@@ -116,6 +124,11 @@ def catalogue():
 
 
 def describe(d):
+    usb = "On a USB drive. " if d.get("usb") else ""
+    return usb + _describe(d)
+
+
+def _describe(d):
     if d.get("windows"):
         return (f"Replace Windows: erase {d.get('label') or 'no name'}, {human(d['size'])}, NTFS, {d['path']}. "
                 "Windows and every file on this partition are deleted")
@@ -263,6 +276,8 @@ class Setup(Gtk.Window):
                         "A network with a cable plugged in connects by itself.")
         self.wifi_list = Gtk.ListBox()
         self.wifi_list.get_accessible().set_name("Wi-Fi networks")
+        # Enter on a network moves to the password box.
+        self.wifi_list.connect("row-activated", lambda *_: self.wifi_pw.grab_focus())
         scroller = Gtk.ScrolledWindow(vexpand=True)
         scroller.set_min_content_height(220)
         scroller.add(self.wifi_list)
@@ -310,7 +325,12 @@ class Setup(Gtk.Window):
             self.wifi_list.add(row)
         self.wifi_list.show_all()
         if nets:
-            self.wifi_list.select_row(self.wifi_list.get_row_at_index(0))
+            first = self.wifi_list.get_row_at_index(0)
+            self.wifi_list.select_row(first)
+            # The list was empty when the page opened, so keyboard focus had moved past it: put it
+            # on the strongest network, unless the password is being typed.
+            if not self.wifi_pw.has_focus() and self.stack.get_visible_child_name() == "wifi":
+                first.grab_focus()
             self.wifi_status.set_text(f"{len(nets)} networks found. The strongest is chosen.")
         else:
             self.wifi_status.set_text("No Wi-Fi networks found. Press Look again.")
@@ -348,8 +368,8 @@ class Setup(Gtk.Window):
     def build_where(self):
         box = self.page("where", "Where to put Nova OS",
                         "Choose where Nova OS goes. A partition Nova OS can reuse comes first and is "
-                        "chosen for you; Windows partitions are never offered. Erasing a whole disk deletes "
-                        "everything on it, so choose that only for a new disk or one you want wiped.")
+                        "chosen for you. Replacing Windows, or erasing a whole disk, deletes everything on "
+                        "it, so choose those only when you mean it. USB drives come last.")
         self.where_list = Gtk.ListBox()
         self.where_list.get_accessible().set_name("Partitions")
         scroller = Gtk.ScrolledWindow(vexpand=True)

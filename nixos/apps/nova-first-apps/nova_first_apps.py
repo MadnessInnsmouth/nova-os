@@ -101,13 +101,7 @@ class FirstApps(Gtk.Window):
             say("The apps were not installed. Press Install to try again.")
             return
         mark_done()
-        names = [c.get_label().split(":")[0] for c in self.checks if c.get_active()]
-        # Tells the owner when the download is finished, after this window has closed.
-        subprocess.Popen(["sh", "-c",
-                          "until [ -e /var/lib/nova-os/apps-done ]; do sleep 20; done; "
-                          "notify-send 'Your apps are ready' \"$1\"; linda-speak 'Your apps are ready.'",
-                          "nova-first-apps", ", ".join(names)], start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # The download service itself says when the apps are ready, or that they could not be installed.
         say("Downloading your apps. Nova OS says when they are ready.")
         self.destroy()
 

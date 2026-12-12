@@ -91,9 +91,13 @@ step 3 "Saving your settings and app choices"
 # The system's own settings, for updates; apps.json lists the ticked apps, built in with Nova OS.
 mkdir -p /mnt/etc/nova-os
 cp -r --no-preserve=mode "$NOVA_FLAKE"/. /mnt/etc/nova-os/
-# This computer's own EFI partition (each computer's differs), kept by updates.
-printf '{ fileSystems."/boot/efi".device = "/dev/disk/by-uuid/%s"; }\n' "$(lsblk -no UUID "$esp" | head -1)" \
-  > /mnt/etc/nova-os/machine.nix
+# This computer's own EFI partition (each computer's differs). Kept out of the system itself
+# (modules/esp.nix finds it through a udev rule), so the Nova OS built onto this stick is exactly
+# the one every computer runs.
+rm -f /mnt/etc/nova-os/machine.nix
+mkdir -p /mnt/var/lib/nova-os
+lsblk -no UUID "$esp" | head -1 > /mnt/var/lib/nova-os/esp-uuid
+[ -s /mnt/var/lib/nova-os/esp-uuid ] || fail "the EFI partition $esp has no UUID"
 # The update and report keys (secrets/) are for root only on disk.
 [ -d /mnt/etc/nova-os/secrets ] && chmod -R go-rwx /mnt/etc/nova-os/secrets
 printf '%s' "$apps" | awk -v RS=, 'BEGIN{printf "["} NF{printf "%s\"%s\"", n++ ? "," : "", $1} END{print "]"}' \
@@ -102,8 +106,8 @@ printf '%s' "$apps" | awk -v RS=, 'BEGIN{printf "["} NF{printf "%s\"%s\"", n++ ?
 # fsync-metadata off: no disk flush after each of thousands of packages; step 6 syncs once.
 if [ -n "$NOVA_SYSTEM" ] && [ -e "$NOVA_SYSTEM" ]; then
   step 4 "Copying Nova OS. This takes a few minutes"
-  # Already in this computer's Nix store (the setup test): no internet lookups, as offline each
-  # one waits for a DNS timeout. Its apps download on the first start, as before.
+  # Built onto the stick (and in the setup test's store): no internet lookups, as offline each one
+  # waits for a DNS timeout, and nothing to compile. Other apps download after the first sign-in.
   if ! nixos-install --system "$NOVA_SYSTEM" --no-root-passwd --no-channel-copy --substituters "" \
       --option fsync-metadata false 2>&1 | sed -u 's/^/LOG /'; then
     fail "copying Nova OS failed"
@@ -133,6 +137,16 @@ nixos-enter --root /mnt -c 'bash /root/.nova-make-account < /root/.nova-account'
 rm -f /mnt/root/.nova-account /mnt/root/.nova-make-account
 
 step 6 "Finishing"
+# The Wi-Fi network Setup connected to, so Nova OS is online from its first start (app downloads,
+# updates) without the owner having to find the network menu. Profiles tied to the stick's own
+# live user (permissions=user:nixos) are opened to every user.
+if [ -d /etc/NetworkManager/system-connections ]; then
+  install -d -m 700 /mnt/etc/NetworkManager/system-connections
+  find /etc/NetworkManager/system-connections -maxdepth 1 -type f -name '*.nmconnection' \
+    -exec cp -t /mnt/etc/NetworkManager/system-connections/ {} + 2>/dev/null || true
+  find /mnt/etc/NetworkManager/system-connections -type f \
+    -exec sed -i '/^permissions=/d' {} + -exec chmod 600 {} + 2>/dev/null || true
+fi
 sync
 umount -R /mnt
 echo "DONE"

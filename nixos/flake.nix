@@ -54,6 +54,8 @@
 
       checks.${system} = {
         spike = pkgs.testers.runNixOSTest (import ./tests/spike.nix { inherit inputs; });
+        # The EFI partition is found on any computer, and a missing one never stops the start.
+        esp = pkgs.testers.runNixOSTest (import ./tests/esp.nix { });
         # The installed laptop system: account, Linda, renames, Nova OS Update, error reports.
         laptop = pkgs.testers.runNixOSTest (import ./tests/laptop.nix { inherit inputs; });
         setup = pkgs.testers.runNixOSTest (import ./tests/setup.nix {

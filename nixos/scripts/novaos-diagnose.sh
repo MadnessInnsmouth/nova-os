@@ -9,6 +9,10 @@ linda-speak "Making a problem report. This takes a few seconds."
   echo "system: $(readlink /run/current-system)"; echo "kernel: $(uname -r)"
   echo "apps chosen: $(tr -d '\n' < /etc/nova-os/apps.json 2>/dev/null)"
   echo "app download: $(systemctl is-active nova-os-apps 2>&1), done: $([ -e /var/lib/nova-os/apps-done ] && echo yes || echo no)"
+  if [ -s /var/lib/nova-os/apps-failed ]; then
+    echo; echo "--- the last app change failed (the list was put back); its log ends:"
+    cut -c1-220 /var/lib/nova-os/apps-failed
+  fi
   echo; echo "--- running programs (newest first)"
   ps -u "$u" -o pid,etime,rss,comm,args --sort=-start_time 2>/dev/null | cut -c1-200 | head -60
   echo; echo "--- Linda and speech"; pgrep -af 'linda|piper|speech-dispatcher' | cut -c1-160

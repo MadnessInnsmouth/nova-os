@@ -1,6 +1,6 @@
-{ lib, pkgs, modulesPath, ... }:
+{ lib, pkgs, modulesPath, novaos-system, ... }:
 # The Nova stick, the Nova OS Setup USB stick: a live Nova OS desktop (MATE, Linda speaking with Alan) that opens
-# Nova OS Setup, which installs the laptop's base system from the stick. Apps download later.
+# Nova OS Setup, which copies the ready-built Nova OS from the stick. Other apps download later.
 {
   imports = [
     "${modulesPath}/installer/cd-dvd/installation-cd-base.nix"
@@ -20,6 +20,19 @@
   ];
 
   networking.hostName = "nova-setup";
+
+  # The stick carries Nova OS ready-built, the exact system the tests check: Setup copies it with
+  # no internet, and the computer compiles nothing. Building it on the computer during Setup
+  # downloaded compilers (two Rust toolchains, LLVM, MinGW) and built about 750 packages there;
+  # any one of them failing, or the Wi-Fi dropping, stopped the install.
+  nova.setupSystem = novaos-system;
+  # machine.nix belongs to one computer (an install from before the EFI partition moved to
+  # /var/lib/nova-os/esp-uuid). Built into the stick it would point every computer at that one's
+  # EFI partition.
+  assertions = [ {
+    assertion = !(builtins.pathExists ../machine.nix);
+    message = "nixos/machine.nix is one computer's own settings: build the stick from a clean checkout.";
+  } ];
   # No MBROLA voices on the stick (650 MB unpacked); Setup speaks with Alan and espeak-ng.
   # Laptops keep nixpkgs' espeak-ng, so they download it ready-made and compile nothing.
   nixpkgs.overlays = [ (final: prev: { espeak-ng = prev.espeak-ng.override { mbrolaSupport = false; }; }) ];

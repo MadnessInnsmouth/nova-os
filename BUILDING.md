@@ -19,9 +19,13 @@ it at `~/nova-stick.iso` with its SHA-256:
 
 - A 64-bit x86 PC running Linux (any distribution: Arch, CachyOS, Ubuntu, Fedora, NixOS...), or
   Windows 10/11 with WSL2. Nix, the build tool, only runs on Linux.
-- 40 GB free disk space and 8 GB RAM or more.
-- Internet. The build downloads 3 to 5 GB of ready-made packages from cache.nixos.org.
+- 60 GB free disk space and 8 GB RAM or more.
+- Internet. The build downloads about 7 GB of ready-made packages from cache.nixos.org and
+  compiles Nova OS's own apps (they are not on cache.nixos.org).
 - A USB stick of 8 GB or more. Writing the image erases everything on it.
+
+The stick carries the whole Nova OS ready-built, so the first build takes longer than it used to
+(the apps compile here, once, instead of on every computer during Setup).
 
 Time: about 20 to 40 minutes on a recent 16 to 24 core PC with fast internet, 1 to 2 hours on a
 4-core laptop.
@@ -108,7 +112,9 @@ Windows: open the `.iso` with balenaEtcher, or with Rufus and choose "DD Image m
 2. Nova OS Setup opens by itself. Connect to Wi-Fi from the network icon in the top bar.
 3. Setup offers, best first: an empty or ext4 partition, a partition labelled NovaOS, or
    Nova OS, a Windows (NTFS) partition to replace, or a whole disk to erase.
-4. Setup downloads Nova OS (15 to 40 minutes) and restarts into it.
+4. Setup copies Nova OS from the stick (about 15 minutes, no internet needed) and restarts into
+   it. The Wi-Fi network chosen in Setup is saved, so the installed Nova OS is online at once.
+   Other apps (Chrome, Steam...) are chosen at the first sign-in and download then.
 
 ## Building on GitHub instead
 

@@ -661,7 +661,8 @@ class Settings(Gtk.Window):
                  lambda on: run("nmcli", "radio", "wifi", "on" if on else "off"))
         p.switch("Airplane mode", output("nmcli", "radio", "wifi") == "disabled" and output("nmcli", "radio", "wwan") != "enabled",
                  lambda on: run("nmcli", "radio", "all", "off" if on else "on"))
-        p.button("Wi-Fi networks, Ethernet and VPN", lambda: spawn("nm-connection-editor"))
+        p.button("Connect to a Wi-Fi network", lambda: spawn("nova-wifi"), "Find a network and type its password")
+        p.button("Saved networks, Ethernet and VPN", lambda: spawn("nm-connection-editor"))
         return p
 
     # --- Personalisation ----------------------------------------------------------------------

@@ -5,11 +5,11 @@ let
 
   nova-os-install = pkgs.writeShellApplication {
     name = "nova-os-install";
-    runtimeInputs = (with pkgs; [ util-linux e2fsprogs btrfs-progs dosfstools gawk gnused coreutils systemd ])
+    runtimeInputs = (with pkgs; [ util-linux e2fsprogs btrfs-progs dosfstools gawk gnused findutils coreutils systemd ])
       ++ [ pkgs.nixos-install-tools ];
     # The system and settings to install are fixed in the script, so sudo needs to pass no variables.
-    # Setup downloads Nova OS and the ticked apps from NOVA_FLAKE (the stick carries only Setup).
-    # NOVA_SYSTEM is set only by the setup test, whose VM has the system already.
+    # NOVA_SYSTEM: the Nova OS built onto the stick (hosts/installer.nix), copied with no internet
+    # and nothing compiled on the computer. Without it Setup downloads and builds from NOVA_FLAKE.
     text = ''
       export NOVA_SYSTEM=${if config.nova.setupSystem == null then "" else config.nova.setupSystem}
       export NOVA_FLAKE=${novaos-flake}
@@ -33,6 +33,7 @@ let
       gappsWrapperArgs+=(
         --prefix PATH : ${lib.makeBinPath [ pkgs.util-linux pkgs.speechd (pkgs.callPackage ../pkgs/linda-speak.nix { }) pkgs.networkmanager pkgs.getent ]}
         --set NOVA_INSTALL ${nova-os-install}/bin/nova-os-install
+        --set NOVA_SYSTEM "${if config.nova.setupSystem == null then "" else config.nova.setupSystem}"
       )
     '';
   };
@@ -40,7 +41,7 @@ in
 {
   options.nova.setupSystem = lib.mkOption {
     type = lib.types.nullOr lib.types.package; default = null;
-    description = "A built Nova OS to copy in place of downloading it (the setup test only).";
+    description = "A built Nova OS to copy in place of downloading and building it.";
   };
 
   config = {
